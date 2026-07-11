@@ -12,18 +12,14 @@ static class Program
     static async Task Main()
     {
         var zludaExecutableFolder = await Download() ?? throw new NullReferenceException("Could not find or download ZLUDA executable");
+
         var zluda = new DirectoryInfo(zludaExecutableFolder).GetFiles("zluda.exe", SearchOption.AllDirectories).FirstOrDefault() 
-                 ?? throw new FileNotFoundException("Could not find ZLUDA executable in downloaded folder");
+                 ?? throw new FileNotFoundException("Could not find ZLUDA executable in downloaded folder: " + zludaExecutableFolder);
         
         //win32 api fun
         var dialogs = new Thread(() =>
         {
-            Func<string, string, string?> showMethod = 
-                OperatingSystem.IsWindows() ? OpenFileDialogPinvoke.Show :
-                OperatingSystem.IsLinux() ? OpenFileDialogLinux.Show :
-                                            throw new PlatformNotSupportedException("Open file dialog is not supported on this platform");
-                
-            var path = showMethod(OperatingSystem.IsWindows() ? "Application|*.exe|All files|*.*" : "", "Open CUDA executable");
+            var path = OpenFileDialogPinvoke.Show("Application|*.exe|All files|*.*", "Open CUDA executable");
             if (path is null)
                 return;
             var processInfo = new ProcessStartInfo(
@@ -39,8 +35,7 @@ static class Program
             process.WaitForExit();
         });
         
-        if (OperatingSystem.IsWindows()) dialogs.SetApartmentState(ApartmentState.STA);
-        
+        dialogs.SetApartmentState(ApartmentState.STA);
         dialogs.Start();
         dialogs.Join();
     }
@@ -76,7 +71,8 @@ static class Program
         if (!Directory.Exists(releaseFolder))
         {
             //cleanup old stuff
-            Directory.Delete(applicationFolder, true);
+            if (Directory.Exists(applicationFolder))
+                Directory.Delete(applicationFolder, true);
             Directory.CreateDirectory(applicationFolder);
             Directory.CreateDirectory(releaseFolder);
         }
@@ -86,10 +82,7 @@ static class Program
         }
         foreach (var asset in latest.Assets)
         {
-            bool isForThisOs = (OperatingSystem.IsWindows() && asset.Name.Contains("Windows", StringComparison.InvariantCultureIgnoreCase))
-                            || (OperatingSystem.IsLinux() && asset.Name.Contains("Linux", StringComparison.InvariantCultureIgnoreCase));
-
-            if (!isForThisOs)
+            if (!asset.Name.Contains("Windows", StringComparison.InvariantCultureIgnoreCase))
                 continue;
             
             // ReSharper disable once ShortLivedHttpClient
